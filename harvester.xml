@@ -105,6 +105,19 @@
         <dataDate>2026-11-27</dataDate>
         <lastUpdateDate>2026-11-27T00:01:00Z</lastUpdateDate>
       </resource>
+      <resource>
+        <extIdent>7d62056fcabe8482236f7fbbecb05653</extIdent>
+        <url>https://kurek-dream-home.github.io/dane-ceny/ceny_2026-11-28.csv</url>
+        <title>
+          <polish>Ceny ofertowe mieszkań dewelopera PHU KUREK DREAM HOME 2026-11-28</polish>
+        </title>
+        <description>
+          <polish>Dane dotyczące cen ofertowych mieszkań dewelopera PHU KUREK DREAM HOME udostępnione 2026-11-28 zgodnie z art. 19b ust. 1 ustawy deweloperskiej.</polish>
+        </description>
+        <availability>remote</availability>
+        <dataDate>2026-11-28</dataDate>
+        <lastUpdateDate>2026-11-28T00:01:00Z</lastUpdateDate>
+      </resource>
     </resources>
   </dataset>
 </ns2:datasets>
