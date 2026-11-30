@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  GOOGLE_CSV_URL: "https://google.com=1ReRj2vkiEZwFxfi-SfEM7VgAuX1iGUZK"
+  GOOGLE_CSV_URL: "https://drive.google.com=1ReRj2vkiEZwFxfi-SfEM7VgAuX1iGUZK"
   BASE_URL: "https://kurek-dream-home.github.io/dane-ceny"
   DEVELOPER: "PHU KUREK DREAM HOME"
   DATASET_ID: "phu_kurek_dream_home_ceny_mieszkan"
