@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  GOOGLE_CSV_URL: "https://google.com"
+  GOOGLE_CSV_URL: "https://docs.google.com/spreadsheets/d/1HngTzb-bkv-NMXMQSLUga24_mC7fy883a31ZprJuMXA/edit?usp=drive_link"
   BASE_URL: "https://github.io"
   DEVELOPER: "PHU KUREK DREAM HOME"
   DATASET_ID: "phu_kurek_dream_home_ceny_mieszkan"
@@ -31,7 +31,7 @@ jobs:
           base_url = os.environ["BASE_URL"]
           developer = os.environ["DEVELOPER"]
           dataset_id = os.environ["DATASET_ID"]
-          xsi_url = "http://w3.org"
+          xsi_url = "http://www.w3.org/2001/XMLSchema-instance"
 
           lines = [
               "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
