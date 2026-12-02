@@ -43,5 +43,5 @@
    </dataset>
  </ns2:datasets>
  EOF
-
+ sed -i 's/^[[:space:]]*//' harvester.xml
  md5sum harvester.xml | awk '{print }' > harvester.md5
