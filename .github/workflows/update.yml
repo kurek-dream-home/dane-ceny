@@ -22,7 +22,7 @@ jobs:
 
       - name: Pobierz CSV i wygeneruj XML oraz MD5
         run: |
-          TODAY=$(date -u +%Y-%m-%d)
+         TODAY=$(TZ="Europe/Warsaw" date +%Y-%m-%d)
           CSV_NAME="ceny_${TODAY}.csv"
           curl -sL "$GOOGLE_CSV_URL" -o "$CSV_NAME"
 
