@@ -26,7 +26,7 @@ jobs:
           CSV_NAME="ceny_${TODAY}.csv"
           curl -sL "$GOOGLE_CSV_URL" -o "$CSV_NAME"
 
-          cat <<EOF > harvester.xml
+                   cat <<EOF > harvester.xml
           <?xml version="1.0" encoding="UTF-8"?>
           <ns2:datasets xmlns:ns2="urn:otwarte-dane:harvester:1.13" xmlns:xsi="http://w3.org">
             <dataset status="published">
@@ -72,12 +72,9 @@ jobs:
             </dataset>
           </ns2:datasets>
           EOF
+
           sed -i 's/^[[:space:]]*//' harvester.xml
           md5sum harvester.xml | awk '{print $1}' > harvester.md5
 
-      - name: Zapisz pliki w repozytorium
-        run: |
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
           git add .
           git diff --quiet && git diff --staged --quiet || (git commit -m "Aktualizacja cen" && git push)
