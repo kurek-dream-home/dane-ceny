@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 env:
-  GOOGLE_CSV_URL: "https://https://drive.google.com/file/d/1ReRj2vkiEZwFxfi-SfEM7VgAuX1iGUZK/view?usp=sharing"
-  BASE_URL: "https://github.io"
+  GOOGLE_CSV_URL: "https://google.com"
+  BASE_URL: "https://kurek-dream-home.github.io/dane-ceny"
   DEVELOPER: "PHU KUREK DREAM HOME"
   DATASET_ID: "phu_kurek_dream_home_ceny_mieszkan"
 
@@ -24,32 +24,40 @@ jobs:
         run: |
           TODAY=$(TZ="Europe/Warsaw" date +%Y-%m-%d)
           CSV_NAME="ceny_${TODAY}.csv"
-          curl -sL "$GOOGLE_CSV_URL" -o "$CSV_NAME"
-          python3 -c '
+          
+          curl -fsL "$GOOGLE_CSV_URL" -o "$CSV_NAME"
+          
+          if grep -qi "<html" "$CSV_NAME"; then
+            echo "BŁĄD: Pobrano stronę HTML zamiast pliku CSV. Sprawdź uprawnienia na Dysku Google!"
+            rm -f "$CSV_NAME"
+            exit 1
+          fi
+
+          python3 - << 'EOF'
           import glob, hashlib, os, re
 
-          base_url = os.environ["BASE_URL"]
+          base_url = os.environ["BASE_URL"].rstrip("/")
           developer = os.environ["DEVELOPER"]
           dataset_id = os.environ["DATASET_ID"]
-          xsi_url = "http://www.w3.org/2001/XMLSchema-instance"
+          xsi_url = "http://w3.org"
 
           lines = [
-              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-              f"<ns2:datasets xmlns:ns2=\"urn:otwarte-dane:harvester:1.13\" xmlns:xsi=\"{xsi_url}\">",
-              "  <dataset status=\"published\">",
-              f"    <extIdent>{dataset_id}</extIdent>",
-              "    <title>",
-              f"      <polish>Ceny ofertowe mieszkań - {developer}</polish>",
-              "    </title>",
-              "    <description>",
-              "      <polish>Zestawienie cen ofertowych lokali mieszkalnych udostępniane zgodnie z ustawą o ochronie praw nabywcy lokalu mieszkalnego lub domu jednorodzinnego.</polish>",
-              "    </description>",
-              f"    <url>{base_url}</url>",
-              "    <updateFrequency>daily</updateFrequency>",
-              "    <categories>",
-              "      <category>ECON</category>",
-              "    </categories>",
-              "    <resources>"
+              '<?xml version="1.0" encoding="UTF-8"?>',
+              f'<ns2:datasets xmlns:ns2="urn:otwarte-dane:harvester:1.13" xmlns:xsi="{xsi_url}">',
+              '  <dataset status="published">',
+              f'    <extIdent>{dataset_id}</extIdent>',
+              '    <title>',
+              f'      <polish>Ceny ofertowe mieszkań - {developer}</polish>',
+              '    </title>',
+              '    <description>',
+              '      <polish>Zestawienie cen ofertowych lokali mieszkalnych udostępniane zgodnie z ustawą o ochronie praw nabywcy lokalu mieszkalnego lub domu jednorodzinnego.</polish>',
+              '    </description>',
+              f'    <url>{base_url}</url>',
+              '    <updateFrequency>daily</updateFrequency>',
+              '    <categories>',
+              '      <category>ECON</category>',
+              '    </categories>',
+              '    <resources>'
           ]
 
           for f in sorted(glob.glob("ceny_*.csv")):
@@ -59,25 +67,25 @@ jobs:
               fdate = m.group(1)
               res_id = hashlib.md5(f.encode("utf-8")).hexdigest()
               lines.extend([
-                  "      <resource>",
-                  f"        <extIdent>{res_id}</extIdent>",
-                  f"        <url>{base_url}/{f}</url>",
-                  "        <title>",
-                  f"          <polish>Ceny ofertowe mieszkań dewelopera {developer} {fdate}</polish>",
-                  "        </title>",
-                  "        <description>",
-                  f"          <polish>Dane dotyczące cen ofertowych mieszkań dewelopera {developer} udostępnione {fdate} zgodnie z art. 19b ust. 1 ustawy deweloperskiej.</polish>",
-                  "        </description>",
-                  "        <availability>remote</availability>",
-                  f"        <dataDate>{fdate}</dataDate>",
-                  f"        <lastUpdateDate>{fdate}T00:01:00Z</lastUpdateDate>",
-                  "      </resource>"
+                  '      <resource>',
+                  f'        <extIdent>{res_id}</extIdent>',
+                  f'        <url>{base_url}/{f}</url>',
+                  '        <title>',
+                  f'          <polish>Ceny ofertowe mieszkań dewelopera {developer} {fdate}</polish>',
+                  '        </title>',
+                  '        <description>',
+                  f'          <polish>Dane dotyczące cen ofertowych mieszkań dewelopera {developer} udostępnione {fdate} zgodnie z art. 19b ust. 1 ustawy deweloperskiej.</polish>',
+                  '        </description>',
+                  '        <availability>remote</availability>',
+                  f'        <dataDate>{fdate}</dataDate>',
+                  f'        <lastUpdateDate>{fdate}T00:01:00Z</lastUpdateDate>',
+                  '      </resource>'
               ])
 
           lines.extend([
-              "    </resources>",
-              "  </dataset>",
-              "</ns2:datasets>"
+              '    </resources>',
+              '  </dataset>',
+              '</ns2:datasets>'
           ])
 
           xml_content = "\n".join(lines) + "\n"
@@ -87,6 +95,11 @@ jobs:
           md5_val = hashlib.md5(xml_content.encode("utf-8")).hexdigest()
           with open("harvester.md5", "w", encoding="utf-8") as out:
               out.write(md5_val + "\n")
-          '
+          EOF
+
+      - name: Zapisz zmiany w repozytorium
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
           git add .
           git diff --quiet && git diff --staged --quiet || (git commit -m "Aktualizacja cen" && git push)
