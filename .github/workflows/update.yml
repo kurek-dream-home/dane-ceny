@@ -2,14 +2,16 @@ name: Aktualizacja cen dla dane.gov.pl
 
 on:
   schedule:
-    - cron: '30 22 * * *'
+    # GitHub Actions używa UTC. Uruchomienia o 21:00 i 22:00 UTC
+    # pozwalają trafić w 23:00 czasu polskiego zarówno latem, jak i zimą.
+    - cron: '0 21,22 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 env:
-  GOOGLE_CSV_URL: "https://drive.google.com/file/d/1ReRj2vkiEZwFxfi-SfEM7VgAuX1iGUZK/view?usp=drive_link"
+  GOOGLE_CSV_URL: "https://drive.google.com/uc?export=download&id=1ReRj2vkiEZwFxfi-SfEM7VgAuX1iGUZK"
   BASE_URL: "https://kurek-dream-home.github.io/dane-ceny"
   DEVELOPER: "PHU KUREK DREAM HOME"
   DATASET_ID: "phu_kurek_dream_home_ceny_mieszkan"
@@ -18,41 +20,76 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Sprawdź godzinę w Polsce
+        id: schedule
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Uruchomienie ręczne — pomijam kontrolę godziny."
+          else
+            HOUR=$(TZ="Europe/Warsaw" date +%H)
+            if [ "$HOUR" = "23" ]; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "Potwierdzono godzinę publikacji w Polsce."
+            else
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "To nie jest godzina publikacji. Pomijam to uruchomienie."
+            fi
+          fi
 
       - name: Pobierz CSV i wygeneruj XML oraz MD5
+        if: steps.schedule.outputs.run == 'true'
         run: |
+          set -euo pipefail
+
           TODAY=$(TZ="Europe/Warsaw" date +%Y-%m-%d)
           CSV_NAME="ceny_${TODAY}.csv"
-          
-          curl -fsL "$GOOGLE_CSV_URL" -o "$CSV_NAME"
-          
-          if grep -qi "<html" "$CSV_NAME"; then
-            echo "BŁĄD: Pobrano stronę HTML zamiast pliku CSV. Sprawdź uprawnienia na Dysku Google!"
+
+          curl -fL --retry 3 --retry-delay 5 "$GOOGLE_CSV_URL" -o "$CSV_NAME"
+
+          if grep -qiE '<!doctype html|<html' "$CSV_NAME"; then
+            echo "BŁĄD: Pobrano stronę HTML zamiast pliku CSV. Sprawdź udostępnienie pliku na Dysku Google."
             rm -f "$CSV_NAME"
             exit 1
           fi
 
-          python3 - << 'EOF'
-          import glob, hashlib, os, re
+          if [ ! -s "$CSV_NAME" ]; then
+            echo "BŁĄD: Pobrany plik CSV jest pusty."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import glob
+          import hashlib
+          import os
+          import re
+          import xml.etree.ElementTree as ET
 
           base_url = os.environ["BASE_URL"].rstrip("/")
           developer = os.environ["DEVELOPER"]
           dataset_id = os.environ["DATASET_ID"]
-          xsi_url = "http://w3.org"
+          xsi_url = "http://www.w3.org/2001/XMLSchema-instance"
+
+          def xml_escape(value):
+              return (value.replace("&", "&amp;")
+                           .replace("<", "&lt;")
+                           .replace(">", "&gt;"))
 
           lines = [
               '<?xml version="1.0" encoding="UTF-8"?>',
               f'<ns2:datasets xmlns:ns2="urn:otwarte-dane:harvester:1.13" xmlns:xsi="{xsi_url}">',
               '  <dataset status="published">',
-              f'    <extIdent>{dataset_id}</extIdent>',
+              f'    <extIdent>{xml_escape(dataset_id)}</extIdent>',
               '    <title>',
-              f'      <polish>Ceny ofertowe mieszkań - {developer}</polish>',
+              f'      <polish>Ceny ofertowe mieszkań - {xml_escape(developer)}</polish>',
               '    </title>',
               '    <description>',
               '      <polish>Zestawienie cen ofertowych lokali mieszkalnych udostępniane zgodnie z ustawą o ochronie praw nabywcy lokalu mieszkalnego lub domu jednorodzinnego.</polish>',
               '    </description>',
-              f'    <url>{base_url}</url>',
+              f'    <url>{xml_escape(base_url)}</url>',
               '    <updateFrequency>daily</updateFrequency>',
               '    <categories>',
               '      <category>ECON</category>',
@@ -60,25 +97,25 @@ jobs:
               '    <resources>'
           ]
 
-          for f in sorted(glob.glob("ceny_*.csv")):
-              m = re.match(r"ceny_([0-9-]+)\.csv", f)
-              if not m:
+          for filename in sorted(glob.glob("ceny_*.csv")):
+              match = re.fullmatch(r"ceny_([0-9-]+)\.csv", filename)
+              if not match:
                   continue
-              fdate = m.group(1)
-              res_id = hashlib.md5(f.encode("utf-8")).hexdigest()
+              file_date = match.group(1)
+              resource_id = hashlib.md5(filename.encode("utf-8")).hexdigest()
               lines.extend([
                   '      <resource>',
-                  f'        <extIdent>{res_id}</extIdent>',
-                  f'        <url>{base_url}/{f}</url>',
+                  f'        <extIdent>{resource_id}</extIdent>',
+                  f'        <url>{xml_escape(base_url)}/{xml_escape(filename)}</url>',
                   '        <title>',
-                  f'          <polish>Ceny ofertowe mieszkań dewelopera {developer} {fdate}</polish>',
+                  f'          <polish>Ceny ofertowe mieszkań dewelopera {xml_escape(developer)} {file_date}</polish>',
                   '        </title>',
                   '        <description>',
-                  f'          <polish>Dane dotyczące cen ofertowych mieszkań dewelopera {developer} udostępnione {fdate} zgodnie z art. 19b ust. 1 ustawy deweloperskiej.</polish>',
+                  f'          <polish>Dane dotyczące cen ofertowych mieszkań dewelopera {xml_escape(developer)} udostępnione {file_date} zgodnie z art. 19b ust. 1 ustawy deweloperskiej.</polish>',
                   '        </description>',
                   '        <availability>remote</availability>',
-                  f'        <dataDate>{fdate}</dataDate>',
-                  f'        <lastUpdateDate>{fdate}T00:01:00Z</lastUpdateDate>',
+                  f'        <dataDate>{file_date}</dataDate>',
+                  f'        <lastUpdateDate>{file_date}T00:01:00Z</lastUpdateDate>',
                   '      </resource>'
               ])
 
@@ -89,17 +126,28 @@ jobs:
           ])
 
           xml_content = "\n".join(lines) + "\n"
-          with open("harvester.xml", "w", encoding="utf-8") as out:
-              out.write(xml_content)
 
-          md5_val = hashlib.md5(xml_content.encode("utf-8")).hexdigest()
-          with open("harvester.md5", "w", encoding="utf-8") as out:
-              out.write(md5_val + "\n")
-          EOF
+          # Sprawdź poprawność składni XML przed zapisaniem.
+          ET.fromstring(xml_content)
+
+          with open("harvester.xml", "w", encoding="utf-8") as output:
+              output.write(xml_content)
+
+          checksum = hashlib.md5(xml_content.encode("utf-8")).hexdigest()
+          with open("harvester.md5", "w", encoding="utf-8") as output:
+              output.write(checksum + "\n")
+          PY
 
       - name: Zapisz zmiany w repozytorium
+        if: steps.schedule.outputs.run == 'true'
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
-          git add .
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Aktualizacja cen" && git push)
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ceny_*.csv harvester.xml harvester.md5
+          if git diff --cached --quiet; then
+            echo "Brak zmian do zapisania."
+          else
+            git commit -m "Aktualizacja cen"
+            git push
+          fi
