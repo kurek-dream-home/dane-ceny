@@ -31,7 +31,8 @@ jobs:
             echo "Uruchomienie ręczne — pomijam kontrolę godziny."
           else
             HOUR=$(TZ="Europe/Warsaw" date +%H)
-            if [ "$HOUR" = "23" ]; then
+            if [ "$HOUR" = "22" ] || [ "$HOUR" = "23" ]; then
+
               echo "run=true" >> "$GITHUB_OUTPUT"
               echo "Potwierdzono godzinę publikacji w Polsce."
             else
